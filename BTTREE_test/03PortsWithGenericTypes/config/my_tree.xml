@@ -1,0 +1,13 @@
+<root BTCPP_format="4" >
+    <BehaviorTree ID="MainTree">
+        <Sequence name="root">
+            <!--这里 CalculateGoal节点 与 PrintTarget节点 通讯是通过强类型-->
+            <CalculateGoal goal="{GoalPosition}" />
+            <PrintTarget   target="{GoalPosition}" />
+
+            <!--这里 Script 与 PrintTarget节点 通讯要通过string->Position2D，即convertFromString函数-->
+            <Script        code=" OtherGoal:='-1;3' " />
+            <PrintTarget   target="{OtherGoal}" />
+        </Sequence>
+    </BehaviorTree>
+</root>

@@ -1,0 +1,10 @@
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+    <BehaviorTree ID="MainTree">
+        <Sequence>
+            <!-- 我们必须对每个具有相同节点类型的节点加以标识，不然我们在C++文件中还是区分不出两个具有相同节点类型的节点 -->
+            <Action_B name="action1"/>   <!-- 传入的参数是 69, "action1_param" -->
+            <Action_B name="action2"/>   <!-- 传入的参数是 100, "action2_param" -->
+
+        </Sequence>
+    </BehaviorTree>
+</root>

@@ -1,0 +1,10 @@
+<root BTCPP_format="4" >
+    <BehaviorTree ID="MainTree">
+        <Sequence name="root_sequence">             <!--父节点-->
+            <CheckBattery   name="check_battery"/>  <!--子节点1，name属性可以是任意值，用来给人看的，但是不能重名-->
+            <OpenGripper    name="open_gripper"/>   <!--子节点2-->
+            <ApproachObject name="approach_object"/> <!--子节点3-->
+            <CloseGripper   name="close_gripper"/>  <!--子节点4-->
+        </Sequence>
+    </BehaviorTree>
+</root>

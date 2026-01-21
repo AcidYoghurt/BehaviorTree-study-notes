@@ -1,0 +1,10 @@
+<root BTCPP_format="4">
+    <BehaviorTree>
+        <Sequence>
+            <BatteryOK/>
+            <SaySomething   message="任务开始..." />
+            <MoveBase           goal="1;2;3"/>
+            <SaySomething   message="任务完成!" />
+        </Sequence>
+    </BehaviorTree>
+</root>

@@ -1,0 +1,27 @@
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+    <!--定义主树-->
+    <BehaviorTree ID="MainTree">
+        <Sequence>
+            <Script code="DoorLocked:= false" />    <!--初始化黑板条目DoorLocked-->
+            <Fallback>
+                <Inverter>
+                    <IsDoorClosed door_locked="{DoorLocked}"/>
+                </Inverter>
+                <SubTree ID="DoorClosed"/>  <!--引用子树-->
+            </Fallback>
+            <PassThroughDoor/>
+        </Sequence>
+    </BehaviorTree>
+
+    <!--定义子树-->
+    <BehaviorTree ID="DoorClosed">
+        <Fallback>
+            <OpenDoor door_locked="{DoorLocked}"/>
+            <RetryUntilSuccessful num_attempts="5">
+                <PickLock door_locked="{DoorLocked}"/>
+            </RetryUntilSuccessful>
+            <SmashDoor door_locked="{DoorLocked}"/>
+        </Fallback>
+    </BehaviorTree>
+
+</root>

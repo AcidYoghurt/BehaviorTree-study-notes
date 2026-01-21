@@ -1,0 +1,9 @@
+<root BTCPP_format="4">
+    <BehaviorTree ID="MainTree">
+        <Sequence>
+            <SaySomething message="执行 主树" />
+            <SubTree ID="SubTreeA" />   <!--正常地引用子树-->
+            <SubTree ID="SubTreeB" />   <!--正常地引用子树-->
+        </Sequence>
+    </BehaviorTree>
+</root>

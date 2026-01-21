@@ -1,0 +1,13 @@
+<root BTCPP_format="4" main_tree_to_execute="MainTree"> <!--注意：这里必须要显式说明谁是 主树-->
+    <!--在xml文件中include其他树-->
+    <include path="./subtree_A.xml" />
+    <include path="./subtree_B.xml" />
+
+    <BehaviorTree ID="MainTree">
+        <Sequence>
+            <SaySomething message="执行 主树" />
+            <SubTree ID="SubTreeA" />
+            <SubTree ID="SubTreeB" />
+        </Sequence>
+    </BehaviorTree>
+</root>

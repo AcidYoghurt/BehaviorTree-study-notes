@@ -1,0 +1,26 @@
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+    <!-- 主树 -->
+    <BehaviorTree ID="MainTree">
+        <Sequence>
+            <Fallback>
+                <AlwaysFailure name="failing_action"/>
+                <SubTree ID="SubTreeA" name="mysub"/>
+            </Fallback>
+            <AlwaysSuccess name="last_action"/>
+        </Sequence>
+    </BehaviorTree>
+
+    <!-- 子树A -->
+    <BehaviorTree ID="SubTreeA">
+        <Sequence>
+            <AlwaysSuccess name="action_subA"/>
+            <SubTree ID="SubTreeB" name="sub_nested"/>
+            <SubTree ID="SubTreeB" />
+        </Sequence>
+    </BehaviorTree>
+
+    <!-- 子树A的子树B -->
+    <BehaviorTree ID="SubTreeB">
+        <AlwaysSuccess name="action_subB"/>
+    </BehaviorTree>
+</root>

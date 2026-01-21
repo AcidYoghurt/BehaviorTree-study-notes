@@ -1,0 +1,12 @@
+<root>
+    <BehaviorTree>
+        <ReactiveSequence>
+            <BatteryOK/>
+            <Sequence>
+                <SaySomething   message="任务开始..." />
+                <MoveBase           goal="1;2;3"/>
+                <SaySomething   message="任务完成!" />
+            </Sequence>
+        </ReactiveSequence>
+    </BehaviorTree>
+</root>
