@@ -11,34 +11,35 @@
 ### tick信号是什么？
 
 - tick信号就是BT树中的流动的信号，一个tick信号被发送到树的根节点，并沿着树传播，直到到达**```叶节点（即没有分支的节点）【这里牵扯到数据结构的知识，建议去学习一下数据结构的树】```**。
+
 - 当每个节点接收到tick信号时，都会执行一个回调函数，即**tick()**函数，tick()函数必须返回
   - SUCCESS（成功）
   - FAILURE（失败）
   - RUNNING（运行中）【异步节点才有】
 
-（如下所示👇）
+  （如下所示👇）
 
-```c++
-#include <behaviortree_cpp/bt_factory.h>
+  ```c++
+  #include <behaviortree_cpp/bt_factory.h>
+  
+  class ApproachObject : public BT::SyncActionNode
+  {
+  public:
+      ApproachObject(const std::string& name) : SyncActionNode(name,{})
+      {
+      }
+  
+      // 必须要重写tick()函数，这个tick()函数就是回调函数
+      // 里面必定要写返回SUCCESS、FAILURE、RUNNING的逻辑
+      BT::NodeStatus tick() override
+      {
+          std::cout << "ApproachObject: " << this->name() << std::endl;
+          return BT::NodeStatus::SUCCESS;
+      }
+  };
+  ```
 
-class ApproachObject : public BT::SyncActionNode
-{
-public:
-    ApproachObject(const std::string& name) : SyncActionNode(name,{})
-    {
-    }
-
-    // 必须要重写tick()函数，这个tick()函数就是回调函数
-    // 里面必定要写返回SUCCESS、FAILURE、RUNNING的逻辑
-    BT::NodeStatus tick() override
-    {
-        std::cout << "ApproachObject: " << this->name() << std::endl;
-        return BT::NodeStatus::SUCCESS;
-    }
-};
-```
-
-
+  
 
 ### tick的工作原理
 
@@ -61,13 +62,14 @@ public:
 
 ### tick的前置和后置条件
 
-- 这里虽然是tick函数，但其实是写在xml文件里面的，如
+- 这里虽然说的是tick函数，但实际上 tick的前置和后置条件 是写在xml文件里面的，如
 
   ```xml
   <OpenDoor _skipIf="!door_closed" _onSuccess="result:=OK" _onFailure="result:=ERROR"/>
   ```
 
 - **tick的前置和后置条件** 其实就是节点的 **预处理** 和 **后处理**：
+  
   - **前置条件**：在节点的`tick()`执行之前（Pre）自动运行
   - **后置条件**：在节点的`tick()`执行之后（Post）自动运行
 
@@ -137,19 +139,22 @@ public:
 
 1. **BT.CPP是以什么方式运行的？**
 
-- BT.CPP 会**并发**执行所有节点。换句话说：
-  - 树执行引擎是**单线程**。
-  - 所有 `tick()` 方法都是**顺序**执行的。
-  - 如果任何 `tick()` 方法阻塞，整个执行流程将被阻塞。
+   BT.CPP 会**并发**执行所有节点。换句话说：
+   - 树执行引擎是**单线程**。
+   - 所有 `tick()` 方法都是**顺序**执行的。
+   - 如果任何 `tick()` 方法阻塞，整个执行流程将被阻塞。
 
 
 
 2. **那么，既然BT.CPP是以并发来执行是一个既定事实，我们就应该通过```并发```和```异步```执行来实现响应式行为，也就是说：**
 
-- 一个执行时间较长的动作应尽快返回 RUNNING 状态，而不应该一直阻塞BT.CPP的主线程。**（我们可以想一下，当我们的主线程一直被一个程序阻塞时，如果我们的代码里面还写了这个程序的监听逻辑和中断逻辑，那么这两个逻辑都无法运行）**
-- 当我们使用**异步**时，该动作会发送RUNNING状态给树执行器（即告诉树执行器已启动并需要更多时间来返回 SUCCESS 或 FAILURE 状态）。我们需要轮询调用该节点以确认状态是否改变。
+   - 一个执行时间较长的动作应尽快返回 RUNNING 状态，而不应该一直阻塞BT.CPP的主线程。**（我们可以想一下，当我们的主线程一直被一个程序阻塞时，如果我们的代码里面还写了这个程序的监听逻辑和中断逻辑，那么这两个逻辑都无法运行）**
 
-- 但是如果该动作是在一次 Tick 中无法非阻塞执行、也无法被安全中断，那么就需要把这个任务委托给**另一个进程**（使用进程间通信）或**另一个线程**。
+   - 当我们使用**异步**时，该动作会发送RUNNING状态给树执行器（即告诉树执行器已启动并需要更多时间来返回 SUCCESS 或 FAILURE 状态）。我们需要轮询调用该节点以确认状态是否改变。
+
+
+   - 但是如果该动作是在一次 Tick 中无法非阻塞执行、也无法被安全中断，那么就需要把这个任务委托给**另一个进程**（使用进程间通信）或**另一个线程**。
+
 
 
 
@@ -157,18 +162,24 @@ public:
 
 1. 一个异步节点是：
 
-- 在调用时，可以返回 RUNNING, SUCCESS, FAILURE。
-- 在调用方法 `halt()` 时，可以尽快停止。
+   - 在调用时，可以返回 RUNNING, SUCCESS, FAILURE。
+
+   - 在调用方法 `halt()` 时，可以尽快停止。
+
 
 
 
 2. 当您的树执行一个返回 RUNNING 的异步动作时，该状态通常会```向回传播``` ，整个树被视为处于 RUNNING 状态。举个例子：
 
-- 现在的状况是："ActionE"是异步的并且处于 RUNNING 状态；
-- 当一个节点处于 RUNNING 状态时，通常其父节点也会返回 RUNNING。
-- 因为 **向回传播**，整个树都会处于 RUNNING状态
+   - 现在的状况是："ActionE"是异步的并且处于 RUNNING 状态；
 
-![tree in running state](assets/RunningTree-6247b58f3119ffcc695094305dfd07c7-1767340271024-3.svg)
+   - 当一个节点处于 RUNNING 状态时，通常其父节点也会返回 RUNNING。
+     - 因为 **向回传播**，整个树都会处于 RUNNING状态
+
+
+   ![tree in running state](assets/RunningTree-6247b58f3119ffcc695094305dfd07c7-1767340271024-3.svg)
+
+
 
 
 
@@ -178,7 +189,7 @@ public:
 >
 > 早期用“新线程 = 异步 Action”是个误区：
 >
-> - 它既增加并发复杂度，又没有真正解决行为树对可控、中断执行的要求。
+> 它既增加并发复杂度，又没有真正解决行为树对可控、中断执行的要求。
 
 原因：
 
@@ -262,7 +273,7 @@ public:
 > > - 这是一个必须仅访问地点 A、B 和 C 一次的巡逻代理/机器人。
 > >   - 假设 **GoTo(A)** 执行成功
 > >   - 如果动作 **GoTo(B)** 失败，**GoTo(A)** 将不会再次被触发。
-> >   - 如果动作 **GoTo(C)** 失败，**GoTo(A)** 和 将不会再次被触发。
+> >   - 如果动作 **GoTo(C)** 失败，**GoTo(A)** 和 **GoTo(B)** 将不会再次被触发。
 > > - 另一方面，**isBatteryOK** 必须在每个触发时进行检查，因此其父节点必须是 `ReactiveSequence`。
 > >
 > > ![SequenceWithMemory](assets/SequenceWithMemory.svg)
@@ -922,110 +933,117 @@ public:
 
 1. 不使用依赖注入的写法：
 
-- 假设我写了一个类：
+   - 假设我写了一个类：
 
-```C++
-class DoorController
-{
-public:
-  void tick()
-  {
-    motor.open();   // ❌ 里面写死了用哪个 motor
-  }
+     ```c++
+     class DoorController
+     {
+     public:
+       void tick()
+       {
+         motor.open();   // ❌ 里面写死了用哪个 motor
+       }
+     
+     private:
+       Motor motor;	// 这里如果要换成 FakeMotor / SimMotor / RemoteMotor，就要更改代码
+     };❌
+     ```
 
-private:
-  Motor motor;	// 这里如果要换成 FakeMotor / SimMotor / RemoteMotor，就要更改代码
-};❌
-```
+   - **问题**：
+     - `DoorController` **强依赖** `Motor`**【强耦合】**
+     - 逻辑和“具体实现”绑死了
 
-- **问题**：
-  - `DoorController` **强依赖** `Motor`**【强耦合】**
-  - 逻辑和“具体实现”绑死了
 
 <p align="center">那么怎么解决这个耦合太强的问题呢？👇</p>
 
 
 
-2.使用依赖注入的写法：
+2. 使用依赖注入的写法：
 
-- **核心思想**：不要在类内部创建依赖，而是从外部“注入”  ```对于上面来说，我们要改写就应该注入电机，而不是在类里面写死电机```
+   - **核心思想**：不要在类内部创建依赖，而是从外部“注入”  ```对于上面来说，我们要改写就应该注入电机，而不是在类里面写死电机```
 
-- 假设我改写上面的类：
 
-  - 第一步：定义抽象接口
+   - 假设我改写上面的类：
 
-  ```c++
-  // 定义一个接口（抽象类），在C++中这个类不关心具体实现，只是一个模板
-  class MotorInterface
-  {
-  public:
-    virtual ~MotorInterface() = default;
-    virtual void open() = 0;
-  };
-  ```
+     - 第一步：定义抽象接口
 
-  - 第二步：根据抽象接口来具体实现
+       ```c++
+       // 定义一个接口（抽象类），在C++中这个类不关心具体实现，只是一个模板
+       class MotorInterface
+       {
+       public:
+         virtual ~MotorInterface() = default;
+         virtual void open() = 0;
+       };
+       ```
 
-  ```c++
-  // 具体实现1：真实电机
-  class Motor : public MotorInterface
-  {
-  public:
-    void open() override { 
-        std::cout << "Real motor"<<std::endl; 
-    }
-  };
-  
-  // 具体实现2：假电机
-  class FakeMotor : public MotorInterface
-  {
-  public:
-    void open() override {
-        std::cout << "Fake motor"<<std::endl; 
-    }
-  };
-  
-  // 具体实现3：模拟电机
-  class SimMotor : public MotorInterface
-  {
-  public:
-    void open() override { 
-        std::cout << "Sim motor"<<std::endl; 
-    }
-  };
-  
-  ```
+     - 第二步：根据抽象接口来具体实现
 
-  - 第三步：依赖注入**（在构造函数注入）**
+       ```c++
+       // 具体实现1：真实电机
+       class Motor : public MotorInterface
+       {
+       public:
+         void open() override { 
+             std::cout << "Real motor"<<std::endl; 
+         }
+       };
+       
+       // 具体实现2：假电机
+       class FakeMotor : public MotorInterface
+       {
+       public:
+         void open() override {
+             std::cout << "Fake motor"<<std::endl; 
+         }
+       };
+       
+       // 具体实现3：模拟电机
+       class SimMotor : public MotorInterface
+       {
+       public:
+         void open() override { 
+             std::cout << "Sim motor"<<std::endl; 
+         }
+       };
+       ```
+     
+     - 第三步：依赖注入**（在构造函数注入）**
+     
+       > `关键`：父类指针指向子类对象
+     
+       ```c++
+       class DoorController
+       {
+       public:
+         DoorController(MotorInterface* motor): motor_(motor) {}
+       
+         void tick()
+         {
+         	//只依赖MotorInterface这个接口，里面有open()函数就行，不管这个具体实现到底是什么
+           motor_->open();	
+         }
+       
+       private:
+         MotorInterface* motor_;	// MotorInterface是Motor的接口，也就是Motor的抽象类
+       };
+       ```
+     
+     - 第四步：在 main函数 创建 DoorController 的具体实例并完成注入
+     
+       ```c++
+       int main(){
+           SimMotor sim;				// 一个具体的 Motor
+       	DoorController ctrl(sim);   // 注入 SimMotor
+       
+           FakeMotor fake;
+       	DoorController ctrl(fake);  // 注入 FakeMotor
+       }
+       ```
+     
+       
+     
 
-  ```c++
-  class DoorController
-  {
-  public:
-    DoorController(MotorInterface* motor): motor_(motor) {}
-  
-    void tick()
-    {
-    	//只依赖MotorInterface这个接口，里面有open()函数就行，不管这个具体实现到底是什么
-      motor_->open();	
-    }
-  
-  private:
-    MotorInterface* motor_;	// MotorInterface是一个Motor
-  };
-  ```
-
-  - 第四步：在 main函数 创建 DoorController 的具体实例并完成注入
-
-  ```c++
-  int main(){
-      SimMotor sim;
-  	DoorController ctrl(sim);   // 注入 SimMotor
-  
-      FakeMotor fake;
-  	DoorController ctrl(fake);  // 注入 FakeMotor
-  }
-  ```
 
 
 
@@ -1035,25 +1053,32 @@ private:
 >
 >这里涉及到lambda表达式，最好先补一下：https://blog.csdn.net/m0_60134435/article/details/136151698
 
-- 现在再往前走一步：
+现在再往前走一步：**如果我连“类”都不想依赖，只想依赖一个“行为”？**
 
-  >  **如果我连“类”都不想依赖，只想依赖一个“行为”？**
+换句话说：“**给我一个函数，我调用它就行了**”
 
-- 换句话说：“**给我一个函数，我调用它就行了**”
+- **BT节点需要什么样的函数？**
 
->[!NOTE]
->
->对于BT树来说，BT树的每一个节点本质上就是：一个 tick() 返回 NodeStatus 的东西
+  >[!NOTE]
+  >
+  >对于BT树来说，BT树的每一个节点本质上就是：一个 tick() 返回 NodeStatus 的东西
 
-那么，BT树需要一个什么样的函数呢？
+  那么，BT树需要一个什么样的函数呢？
 
-```c++
-// 传入参数：self 引用当前执行该函数的 TreeNode 实例，用于访问 Blackboard 或配置参数。
-// 返回：BT::NodeStatus类型的实例
-BT::NodeStatus myFunction(BT::TreeNode& self) 
-```
+  ```c++
+  // 传入参数：self 引用当前执行该函数的 TreeNode 实例，用于访问 Blackboard 或配置参数。
+  // 返回：BT::NodeStatus 类型
+  BT::NodeStatus myFunction(BT::TreeNode& self)
+  {
+      std::cout << "Hello BehaviorTree!" << std::endl;
+      return BT::NodeStatus::SUCCESS;
+  }
+  ```
 
-TODO
+
+- **如何把函数变成 BT 节点？**
+
+  
 
 
 
@@ -1063,10 +1088,7 @@ TODO
 
 ![01tree](assets/01tree.svg)
 
-- 变为XML语言：
-
-  - conifg/my_first_tree.xml
-
+- 变为XML语言`conifg/my_first_tree.xml`：
 
   ```xml
   <root BTCPP_format="4" >
@@ -1080,117 +1102,123 @@ TODO
       </BehaviorTree>
   </root>
   ```
-
-  - <root>标签 ：整个 XML 行为树文件的“容器”**，相当于 `main()`，只能有一个。
-    - BTCPP_format 属性：表示**XML文件使用的BehaviorTree.CPP格式版本**，用于向前/向后兼容
-  - <BehaviorTree>标签：一棵“可执行的行为树定义”，一个XML文件里可以定义多棵BehaviorTree
-    - ID属性 ：该行为树的**标识符**，```同一个XML文件里不能重复```
-  - <Sequence>标签：BT树里面定义的节点
-    - name属性: 该 Sequence 节点的“实例名”，``` 同一棵树中必须唯一```
-  - <CheckBattery> <OpenGripper> <ApproachObject> <CloseGripper>标签：程序员自定义的节点
-    - name属性：这些自定义节点的“实例名”，```同一棵树中必须唯一```
-
+  
+    - `<root>`标签 ：整个 XML 行为树文件的“容器”，相当于 `main()`，只能有一个。
+      - BTCPP_format 属性：表示**XML文件使用的BehaviorTree.CPP格式版本**，用于向前/向后兼容
+  
+    - `<BehaviorTree>`标签：一棵“可执行的行为树定义”，一个XML文件里可以定义多棵BehaviorTree
+      - ID属性 ：该行为树的**标识符**，```同一个XML文件里不能重复```
+  
+    - `<Sequence>`标签：BT树里面定义的节点
+      - name属性: 该 Sequence 节点的“实例名”，``` 同一棵树中必须唯一```
+  
+    - `<CheckBattery> <OpenGripper> <ApproachObject> <CloseGripper>`标签：程序员自定义的节点
+      - name属性：这些自定义节点的“实例名”，```同一棵树中必须唯一```
+  
 - 然后使用C++代码来描述，这里要定义几个文件：
 
   - include/dummy_nodes.hpp
 
-  ```c++
-  #pragma once
-  
-  #include "behaviortree_cpp/behavior_tree.h"
-  #include "behaviortree_cpp/bt_factory.h"
-  
-  namespace DummyNodes
-  {
-    // 一个继承了SyncActionNode的类
-    class ApproachObject : public BT::SyncActionNode
+    ```c++
+    #pragma once
+    
+    #include "behaviortree_cpp/behavior_tree.h"
+    #include "behaviortree_cpp/bt_factory.h"
+    
+    namespace DummyNodes
     {
-    public:
-      ApproachObject(const std::string& name) : BT::SyncActionNode(name, {})
-      {}
-  
-      BT::NodeStatus tick() override
+      // 一个继承了SyncActionNode的类
+      class ApproachObject : public BT::SyncActionNode
       {
-        std::cout << "ApproachObject: " << this->name() << std::endl;
+      public:
+        ApproachObject(const std::string& name) : BT::SyncActionNode(name, {})
+        {}
+    
+        BT::NodeStatus tick() override
+        {
+          std::cout << "ApproachObject: " << this->name() << std::endl;
+          return BT::NodeStatus::SUCCESS;
+        }
+      };
+    
+      // 一个普通函数
+      BT::NodeStatus CheckBattery()
+      {
+        std::cout << "[ Battery: OK ]" << std::endl;
         return BT::NodeStatus::SUCCESS;
       }
-    };
-  
-    // 一个普通函数
-    BT::NodeStatus CheckBattery()
-    {
-      std::cout << "[ Battery: OK ]" << std::endl;
-      return BT::NodeStatus::SUCCESS;
-    }
-  
-  
-    // 一个普通类
-    class GripperInterface
-    {
-    public:
-      GripperInterface() : _opened(true)
-      {}
-  
-      BT::NodeStatus open()
+    
+    
+      // 一个普通类
+      class GripperInterface
       {
-        _opened = true;
-        std::cout << "GripperInterface::open" << std::endl;
-        return BT::NodeStatus::SUCCESS;
-      }
-  
-      BT::NodeStatus close()
-      {
-        std::cout << "GripperInterface::close" << std::endl;
-        _opened = false;
-        return BT::NodeStatus::SUCCESS;
-      }
-  
-    private:
-      bool _opened;
-    };
-  
-  }  // namespace DummyNodes
-  
-  ```
+      public:
+        GripperInterface() : _opened(true)
+        {}
+    
+        BT::NodeStatus open()
+        {
+          _opened = true;
+          std::cout << "GripperInterface::open" << std::endl;
+          return BT::NodeStatus::SUCCESS;
+        }
+    
+        BT::NodeStatus close()
+        {
+          std::cout << "GripperInterface::close" << std::endl;
+          _opened = false;
+          return BT::NodeStatus::SUCCESS;
+        }
+    
+      private:
+        bool _opened;
+      };
+    
+    }  // namespace DummyNodes
+    
+    ```
 
   - src/main.cpp
 
-  ```c++
-  #include "behaviortree_cpp/bt_factory.h"
-  #include "MyFirstTree/dummy_nodes.hpp"
+    ```c++
+    #include "behaviortree_cpp/bt_factory.h"
+    #include "MyFirstTree/dummy_nodes.hpp"
+    
+    int main()
+    {
+        // 变量
+        DummyNodes::GripperInterface gripper;
+    
+        /*
+         * 创建行为树工厂对象
+         * 作用：注册节点 + 根据 XML 创建行为树
+         */
+        BT::BehaviorTreeFactory factory;
+    
+        /*
+         * 注册节点
+         */
+        // 方式一：通过 继承 SyncActionNode 来创建节点
+        factory.registerNodeType<DummyNodes::ApproachObject>("ApproachObject");
+    
+        // 方式二：通过使用函数指针注册 SimpleActionNode 来创建节点。
+        // 可以使用 lambda表达式 或 std::bind
+        factory.registerSimpleCondition("CheckBattery", std::bind(DummyNodes::CheckBattery));
+        factory.registerSimpleAction("OpenGripper", [&](BT::TreeNode&){ return gripper.open();});
+        factory.registerSimpleAction("CloseGripper", [&](BT::TreeNode&)->auto{ return gripper.close();});
+    
+        /*
+         * 根据 XML 创建行为树
+         */
+        auto tree = factory.createTreeFromFile("../config/my_tree.xml");   // 从xml文件创建行为树
+        tree.tickWhileRunning();    // 给行为树发送执行信号
+    
+        return 0;
+    }
+    ```
   
-  int main()
-  {
-      // 变量
-      DummyNodes::GripperInterface gripper;
+    
   
-      /*
-       * 创建行为树工厂对象
-       * 作用：注册节点 + 根据 XML 创建行为树
-       */
-      BT::BehaviorTreeFactory factory;
-  
-      /*
-       * 注册节点
-       */
-      // 方式一：通过 继承 SyncActionNode 来创建节点
-      factory.registerNodeType<DummyNodes::ApproachObject>("ApproachObject");
-  
-      // 方式二：通过使用函数指针注册 SimpleActionNode 来创建节点。
-      // 可以使用 lambda表达式 或 std::bind
-      factory.registerSimpleCondition("CheckBattery", std::bind(DummyNodes::CheckBattery));
-      factory.registerSimpleAction("OpenGripper", [&](BT::TreeNode&){ return gripper.open();});
-      factory.registerSimpleAction("CloseGripper", [&](BT::TreeNode&)->auto{ return gripper.close();});
-  
-      /*
-       * 根据 XML 创建行为树
-       */
-      auto tree = factory.createTreeFromFile("../config/my_tree.xml");   // 从xml文件创建行为树
-      tree.tickWhileRunning();    // 给行为树发送执行信号
-  
-      return 0;
-  }
-  ```
 
 
 
@@ -1224,6 +1252,7 @@ TODO
 ### 2.2.2 什么是端口？
 
 - ```端口```：分为 **输入端口** 和 **输出端口**，这里的输入输出是相对于**节点**而言的，也就是说：
+  
   - **输入端口**：**黑板->节点**，节点可以读取黑板中的条目
   - **输出端口**：**节点->黑板**，节点可以向黑板写入一个条目
   
@@ -1316,19 +1345,19 @@ TODO
       static BT::PortsList providedPorts()
       {
           // 定义 端口（可以输入也可以输出）
-          auto messagePort = BT::InputPort<std::string>("the_answer");
+          auto messagePort = BT::InputPort<std::string>("message");
   
           // 还可以定义其他的端口
           // auto IDPort = BT::InputPort(std::string)("ID");
           // auto textPort = BT::InputPort(std::string)("text");
   
           return { messagePort };
-      }1
+      }
   
       BT::NodeStatus tick() override
       {
           // 注意点3：通过 getInput 访问 providedPorts()中定义的端口
-          BT::Expected<std::string> msg = getInput<std::string>("the_answer");
+          BT::Expected<std::string> msg = getInput<std::string>("message");
           if (!msg)
           {
               throw BT::RuntimeError("读取黑板中端口[the_answer]出错: ",msg.error() );
@@ -1367,14 +1396,14 @@ TODO
       static BT::PortsList providedPorts()
       {
           // 定义 输出端口(OutputPort)
-          auto messagePort = BT::OutputPort<std::string>("text");
+          auto messagePort = BT::OutputPort<std::string>("message");
           return { messagePort };
       }
   
       BT::NodeStatus tick() override
       {
           // 往端口写入数据
-          setOutput("text", "The answer is 42" );
+          setOutput("message", "The answer is 42" );
           return BT::NodeStatus::SUCCESS;
       }
   };
